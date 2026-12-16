@@ -27,15 +27,18 @@ module use /g/data/gb02/public/modules/
 module load dask_setup
 
 : "${PYTHON_SCRIPT:?Submit with -v PYTHON_SCRIPT=path/to/script.py}"
-: "${PYTHON_ARGS:?Submit with -v PYTHON_ARGS='arg1 arg2 ...'}"
 
 if [[ ! -f "$PYTHON_SCRIPT" ]]; then
     echo "Python script not found: $PYTHON_SCRIPT" >&2
     exit 1
 fi
 
-# Convert the space-separated argument string into a Bash array
-read -r -a python_args <<< "$PYTHON_ARGS"
+# Set python arguments if needed
+python_args=()
+
+if [[ -n "${PYTHON_ARGS:-}" ]]; then
+    read -r -a python_args <<< "$PYTHON_ARGS"
+fi
 
 # Simple python run:
 # python -u "$PYTHON_SCRIPT" "${python_args[@]}"

@@ -88,6 +88,6 @@ if __name__ == "__main__":
     read.write_zarr(
         ds,
         ERA5_WRITE_PATH,
-        variable+"_daily_dayofyear_anoms_"+str(YEARS[0]) + '-' + str(YEARS[-1])+".zarr",
+        variable+"_dayofyear_anoms_"+str(YEARS[0]) + '-' + str(YEARS[-1])+".zarr",
         encoding
     )

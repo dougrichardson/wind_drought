@@ -44,7 +44,7 @@ def l300_preprocess(ds):
 
 ERA5_PATH = "/g/data/if69/ls3248/data/ERA5/daily/"
 ERA5_WRITE_PATH = "/g/data/ng72/dr6273/work/projects/wind_drought/data/ERA5/"
-REGION = regions.get_Aus_boundary()
+REGION = [90, 170, 0, -49]
 
 if __name__ == "__main__":
     from dask_setup import setup_dask_client
