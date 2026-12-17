@@ -2,8 +2,13 @@
 from pathlib import Path
 import glob
 import re
+import os
 from zarr.codecs import BloscCodec
 import xarray as xr
+
+os.chdir("/g/data/w42/dr6273/work/wind_drought/")
+import src.utils as utils
+import src.wind as wind
 
 def era_get_files(path, var, start_year=1979, end_year=2025):
     """Return files for years from start_year to end_year, inclusive."""
@@ -115,5 +120,55 @@ def load_wind(dataset, variable, region, scenario=None, averaging="equal", perio
     # Check that only one option remains
     if len(matching_files) > 1:
         raise ValueError("Need to filter more files")
-        
+    
     return xr.open_dataset(wind_path + matching_files[0])
+
+def get_wdd(
+    datasets=["ERA5"],
+    variables=["capacity_factor"],
+    regions=["NEM", "SE", "SWIS", "NWIS"],
+    scenarios=["SC30"],
+    averagings=["weighted"],
+    data_period="1979-2025",
+    clim_period="1979-2025",
+    clim_months=[5, 6, 7],
+    drought_quantile=0.1
+):
+    """Return dictionary of WDD data with user-defined climatological period"""
+    # Get WDD for ERA5 early period
+    wdd_dict = {}
+    for dataset in datasets:
+        wdd_dict[dataset] = {}
+        
+        for variable in variables:
+            wdd_dict[dataset][variable] = {}
+    
+            for region in regions:
+                
+                if region in ["NEM", "SE"]:
+                    for scenario in scenarios:
+                        wdd_dict[dataset][variable][region+"-"+scenario] = {}
+    
+                        for averaging in averagings:
+                            da = load_wind(dataset, variable, region, scenario, averaging, period=data_period)[variable]
+    
+                            # We want the percentile computed from the climatology period
+                            da_clim = load_wind(dataset, variable, region, scenario, averaging, period=clim_period)[variable]
+                            pctl = utils.sel_month(da_clim, clim_months).quantile(drought_quantile, "time")
+                            
+                            wdd = wind.calc_wdd_timeseries(da, pctl)
+                            
+                            wdd_dict[dataset][variable][region+"-"+scenario][averaging] = wdd
+    
+                else:
+                    da = load_wind(dataset, variable, region, period=data_period)[variable]
+    
+                    # We want the percentile computed from the climatology period
+                    da_clim = load_wind(dataset, variable, region, period=clim_period)[variable]
+                    pctl = utils.sel_month(da_clim, clim_months).quantile(drought_quantile, "time")
+    
+                    wdd = wind.calc_wdd_timeseries(da, pctl)
+                    
+                    wdd_dict[dataset][variable][region] = wdd
+
+    return wdd_dict
