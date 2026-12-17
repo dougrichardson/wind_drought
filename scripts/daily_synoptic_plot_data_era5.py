@@ -34,39 +34,6 @@ def event_slice(da, event_start, event_duration, days_before, days_after):
     da["time"] = da["time"].dt.floor("D") # needed for pl data which is at 11:00 each day
     return da.sel(time=time_slice)
 
-# def write_sfc_plot_data(event_df, meteo_dict, path, event_id, days_before=2, days_after=2, write_path=None):
-#     """Return array of event data to plot"""
-#     start = event_df.iloc[event_id].name.strftime("%Y-%m-%d")
-#     duration, end = event_df[['WDD', 'end_date']].iloc[event_id]
-
-#     # mean sea level pressure
-#     msl = event_slice(meteo_dict["msl"]["msl"], start, duration, days_before, days_after)
-#     msl.name = 'msl'
-    
-#     # 2m temperature anomalies
-#     t2m_anom = event_slice(meteo_dict["t2m"]["t2m_anom"], start, duration, days_before, days_after)
-#     t2m_anom.name = 't2m_anom'
-
-#     # 100m u and v
-#     u100 = event_slice(meteo_dict["u100"]["u100"], start, duration, days_before, days_after)
-#     u100.name = 'u100'
-#     v100 = event_slice(meteo_dict["v100"]["v100"], start, duration, days_before, days_after)
-#     v100.name = 'v100'
-
-#     # total cloud cover
-#     tcc = event_slice(meteo_dict["tcc"]["tcc"], start, duration, days_before, days_after)
-#     tcc.name = 'tcc'
-
-#     da_list = [msl, t2m_anom, u100, v100, tcc]
-#     da_list = [_da.drop_vars(["dayofyear"]) for _da in da_list]
-#     ds = xr.merge(da_list, compat="no_conflicts")
-
-#     # path += "/sfc_era/"
-#     out_path = write_path.joinpath("wdd_composite_" + f"{event_id:02d}" + "_" + start + ".nc")
-#     out_path.parent.mkdir(parents=True, exist_ok=True)
-    
-#     ds.to_netcdf(out_path)
-
 def write_sfc_plot_data(
     event_df,
     meteo_dict,
@@ -150,41 +117,6 @@ def write_sfc_plot_data(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     ds.to_netcdf(out_path)
     
-# def write_pl_plot_data(event_df, meteo_dict, path, event_id, days_before=2, days_after=2, write_path=None):
-#     """Return array of event data to plot"""
-#     start = event_df.iloc[event_id].name.strftime("%Y-%m-%d")
-#     duration, end = event_df[['WDD', 'end_date']].iloc[event_id]
-
-#     # 850 hPa temperature anomalies
-#     t850 = event_slice(meteo_dict["t850"]["t_anom"], start, duration, days_before, days_after)
-#     t850.name = 't850_anom'
-    
-#     # 850 hPa u and v 
-#     u850 = event_slice(meteo_dict["u850"]["u"], start, duration, days_before, days_after)
-#     u850.name = 'u850'
-#     v850 = event_slice(meteo_dict["v850"]["v"], start, duration, days_before, days_after)
-#     v850.name = 'v850'
-
-#     # 500 hPa geopotential height
-#     z500 = event_slice(meteo_dict["z500"]["z"], start, duration, days_before, days_after)
-#     z500.name = 'z500'
-#     z500_anom = event_slice(meteo_dict["z500"]["z_anom"], start, duration, days_before, days_after)
-#     z500_anom.name = 'z500_anom'
-
-#     # 300 hPa u
-#     u300 = event_slice(meteo_dict["u300"]["u"], start, duration, days_before, days_after)
-#     u300.name = 'u300'
-
-#     da_list = [t850, u850, v850, z500, z500_anom, u300]
-#     da_list = [_da.drop_vars(["dayofyear", "level"]) for _da in da_list]
-#     ds = xr.merge(da_list, compat="no_conflicts")
-
-#     # path += "/pl_era/"
-#     out_path = write_path.joinpath("wdd_composite_" + f"{event_id:02d}" + "_" + start + ".nc")
-#     out_path.parent.mkdir(parents=True, exist_ok=True)
-    
-#     ds.to_netcdf(out_path)
-
 def write_pl_plot_data(
     event_df,
     meteo_dict,
@@ -287,44 +219,37 @@ if __name__ == "__main__":
 
     # =================== Wind data ===================
     # Load WDD data - ERA5, capacity factor, SC30 weighted results
-    wdd_dict = {}
-    for dataset in ["ERA5"]:
-        wdd_dict[dataset] = {}
-    
-        for variable in ["capacity_factor"]:
-            wdd_dict[dataset][variable] = {}
-    
-            for region in ["NEM", "SE", "SWIS", "NWIS"]:
-                
-                if region in ["NEM", "SE"]:
-                    for scenario in ["SC30"]:
-                        wdd_dict[dataset][variable][region+"-"+scenario] = {}
-    
-                        for averaging in ["weighted"]:
-                            da = read.load_wind(dataset, variable, region, scenario, averaging)[variable]
-                            pctl = utils.sel_month(da, [5, 6, 7]).quantile(0.1, "time")
-                            wdd = wind.calc_wdd_timeseries(da, pctl)
-                            
-                            wdd_dict[dataset][variable][region+"-"+scenario][averaging] = wdd
-    
-                else:
-                    da = read.load_wind(dataset, variable, region)[variable]
-                    pctl = utils.sel_month(da, [5, 6, 7]).quantile(0.1, "time")
-                    wdd = wind.calc_wdd_timeseries(da, pctl)
-                    
-                    wdd_dict[dataset][variable][region] = wdd
+    wdd_dict = read.get_wdd()
+    wdd_era5_early_dict = read.get_wdd(data_period="1952-1978") # Early ERA5 period
+
+    # Limit to MJJ
+    wdd_dict = utils.map_leaves(
+        wdd_dict,
+        lambda value: value.isel(time=value.time.dt.month.isin([5, 6, 7]))
+    )
+    wdd_era5_early_dict = utils.map_leaves(
+        wdd_era5_early_dict,
+        lambda value: value.isel(time=value.time.dt.month.isin([5, 6, 7]))
+    )
 
     # Compute drought events
-    events_dict = utils.map_leaves(
+    late_events_dict = utils.map_leaves(
         wdd_dict,
         lambda value: wind.get_droughts(value)
     )
-    
-    # subset of longest droughts
-    # events_dict = utils.map_leaves(events_dict, split_top)
-    events_dict = utils.map_leaves(
-        events_dict,
-        lambda value: wind.split_droughts(value, t1=3, t2=4)
+    early_events_dict = utils.map_leaves(
+        wdd_era5_early_dict,
+        lambda value: wind.get_droughts(value)
+    )
+
+    # Combine early and later periods to obtain subset of droughts
+    events_dict = utils.map_leaves_pair(
+        late_events_dict,
+        early_events_dict,
+        lambda era5_df, early_df: wind.split_droughts(
+            pd.concat([early_df, era5_df]).sort_index(),
+            t1=3, t2=4
+        ),
     )
 
     # =================== Meteorological data ===================
